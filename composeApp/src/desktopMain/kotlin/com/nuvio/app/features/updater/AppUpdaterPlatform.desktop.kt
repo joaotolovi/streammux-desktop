@@ -114,7 +114,7 @@ actual object AppUpdaterPlatform {
             response.body()?.use { input ->
                 val directory = updateDirectory(DesktopStorage.rootDir)
                 val destination = directory.resolve(safeName)
-                val tempFile = Files.createTempFile(directory, "Nuvio-update-", ".part")
+                val tempFile = Files.createTempFile(directory, UpdatePrefix + "update-", ".part")
                 try {
                     Files.newOutputStream(tempFile, WRITE, NOFOLLOW_LINKS).use { output ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)

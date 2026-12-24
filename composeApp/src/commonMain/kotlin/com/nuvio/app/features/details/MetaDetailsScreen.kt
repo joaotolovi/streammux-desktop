@@ -209,6 +209,7 @@ import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import stream.streammux.app.PlayReadiness
 
 private val watchedMarkerDiagnosticLog = Logger.withTag("WatchedMarkerDiag")
 private const val DetailScrolledBackgroundDefaultMaxAlpha = 0.86f
@@ -867,6 +868,14 @@ fun MetaDetailsScreen(
                 }
                 val primaryVideoId = seriesStreamVideoId ?: seriesAction?.videoId ?: meta.id
                 val shufflePoolEmpty = shuffleSettings.enabled && seriesAction == null
+                PlayReadiness.Prepare(
+                    type = meta.type,
+                    videoId = (if (meta.type == "series" || hasEpisodes) seriesStreamVideoId else meta.id)
+                        ?.takeIf { playbackAvailability.canStream(meta.type, it) },
+                    parentMetaId = meta.id,
+                    season = seriesAction?.seasonNumber,
+                    episode = seriesAction?.episodeNumber,
+                )
                 val isPrimaryPlayEnabled = shufflePoolEmpty || playbackAvailability.canPlay(
                     type = meta.type,
                     videoId = primaryVideoId,

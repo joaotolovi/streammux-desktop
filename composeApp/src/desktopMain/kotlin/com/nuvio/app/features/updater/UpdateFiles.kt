@@ -5,6 +5,8 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 
+internal val UpdatePrefix = if (stream.streammux.app.StreamMuxConfig.ENABLED) "StreamMux-" else "Nuvio-"
+
 internal fun updateDirectory(root: Path): Path {
     val directory = root.resolve("updates")
     for (path in listOf(root, directory)) {
@@ -16,13 +18,13 @@ internal fun updateDirectory(root: Path): Path {
 }
 
 internal fun clearOldUpdates(directory: Path, extensions: List<String>, pending: Path) {
-    Files.newDirectoryStream(directory, "Nuvio-*").use { files ->
+    Files.newDirectoryStream(directory, "$UpdatePrefix*").use { files ->
         for (file in files) {
             if (file == pending || !Files.isRegularFile(file, NOFOLLOW_LINKS)) continue
             val name = file.fileName.toString()
             val installer = name.removeSuffix(".part")
             if (extensions.any { installer.endsWith(it, ignoreCase = true) } ||
-                (name.startsWith("Nuvio-update-") && name.endsWith(".part"))
+                (name.startsWith(UpdatePrefix + "update-") && name.endsWith(".part"))
             ) {
                 runCatching { Files.deleteIfExists(file) }
             }

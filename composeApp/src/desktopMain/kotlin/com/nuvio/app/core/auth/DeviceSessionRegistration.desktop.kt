@@ -18,7 +18,7 @@ internal actual fun currentDeviceClientMetadata(): DeviceClientMetadata {
         .joinToString(" ")
 
     return DeviceClientMetadata(
-        clientName = "Nuvio Desktop",
+        clientName = if (stream.streammux.app.StreamMuxConfig.ENABLED) "StreamMux" else "Nuvio Desktop",
         deviceName = deviceName,
         platform = platform,
     )

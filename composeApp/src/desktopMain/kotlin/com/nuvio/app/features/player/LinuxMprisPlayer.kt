@@ -200,13 +200,13 @@ internal class LinuxMprisPlayer(
     }
 
     internal companion object {
-        const val BUS_NAME = "org.mpris.MediaPlayer2.nuvio"
+        val BUS_NAME = "org.mpris.MediaPlayer2.${stream.streammux.app.brand.lowercase()}"
         const val OBJECT_PATH = "/org/mpris/MediaPlayer2"
         const val ROOT_INTERFACE = "org.mpris.MediaPlayer2"
         const val PLAYER_INTERFACE = "org.mpris.MediaPlayer2.Player"
         private const val TRACK_ID = "/com/nuvio/app/CurrentTrack"
-        private const val IDENTITY = "Nuvio"
-        private const val DESKTOP_ENTRY = "nuvio"
+        private val IDENTITY = stream.streammux.app.brand
+        private val DESKTOP_ENTRY = stream.streammux.app.brand.lowercase()
         private val ROOT_PROPERTIES = listOf(
             "CanQuit", "CanRaise", "HasTrackList", "Identity", "DesktopEntry",
             "SupportedUriSchemes", "SupportedMimeTypes",

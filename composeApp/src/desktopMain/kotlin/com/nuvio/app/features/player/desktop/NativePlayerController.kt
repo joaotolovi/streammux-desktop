@@ -141,6 +141,7 @@ internal class NativePlayerController(
                 val logLine = errorLog.logLine()
                 val errorMessage = if (type == "mpvEndFileError") {
                     mpvEndFileErrorMessage(value.toInt(), logLine).also { message ->
+                        stream.streammux.app.noteFilmError(source.sourceUrl, value.toInt(), logLine, mpvHttpStatusCode(logLine))
                         log.w { "mpv_error code=${value.toInt()} source=${source.sourceUrl.toPlaybackLogKey()} message=${message.replace('\n', ' ')}" }
                     }
                 } else {
@@ -838,6 +839,7 @@ internal class NativePlayerController(
             durationMs = NativePlayerBridge.durationMs(current),
             positionMs = NativePlayerBridge.positionMs(current),
             bufferedPositionMs = NativePlayerBridge.bufferedPositionMs(current),
+            isFetching = !NativePlayerBridge.isCacheFull(current),
             playbackSpeed = NativePlayerBridge.speed(current),
             videoWidth = videoSize.width,
             videoHeight = videoSize.height,
@@ -1590,6 +1592,10 @@ private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageRea
         appendJsonField("playbackErrorMessage", playbackErrorMessage)
         append(',')
         appendJsonField("playbackErrorActionLabel", playbackErrorActionLabel)
+        append(',')
+        appendJsonField("playbackErrorRetryLabel", playbackErrorRetryLabel)
+        append(',')
+        appendJsonField("isLive", isLive)
         append(',')
         appendJsonField("sourcesPanelTitle", sourcesPanelTitle)
         append(',')

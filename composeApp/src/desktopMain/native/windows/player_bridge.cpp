@@ -1231,6 +1231,10 @@ public:
         return (long long)std::llround(std::max(buffered, 0.0) * 1000.0);
     }
 
+    bool isCacheFull() {
+        return flagProperty("demuxer-cache-idle", false);
+    }
+
     bool isLoading() {
         bool paused = isPaused();
         bool eofReached = isEnded();
@@ -3056,6 +3060,12 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_bufferedPositionMs(JNIEnv *, jobject, jlong handle) {
     auto player = playerFromHandle(handle);
     return player ? player->bufferedPositionMs() : 0;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_isCacheFull(JNIEnv *, jobject, jlong handle) {
+    auto player = playerFromHandle(handle);
+    return player && player->isCacheFull() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

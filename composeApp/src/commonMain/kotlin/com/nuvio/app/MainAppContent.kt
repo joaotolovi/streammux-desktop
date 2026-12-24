@@ -232,6 +232,7 @@ import com.nuvio.app.core.ui.PlatformEscapeShortcut
 import com.nuvio.app.controller.ControllerFocusEngine
 import com.nuvio.app.controller.ControllerMainOverlay
 import com.nuvio.app.controller.ControllerNavigationHost
+import stream.streammux.app.StreamMuxConfig
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -471,6 +472,7 @@ internal fun MainAppContent(
                 searchFocusRequestCount++
                 searchScrollToTopRequests.tryEmit(Unit)
             }
+            AppScreenTab.LiveTv -> Unit
             AppScreenTab.Library -> libraryScrollToTopRequests.tryEmit(Unit)
             AppScreenTab.Settings -> settingsRootActionRequests.tryEmit(Unit)
         }
@@ -589,6 +591,7 @@ internal fun MainAppContent(
     LaunchedEffect(appContentGeneration) {
         if (!ownsAppRuntime) return@LaunchedEffect
         NetworkStatusRepository.ensureStarted()
+        stream.streammux.app.SpeedTest.look()
         LibraryStatusAutomation.ensureStarted()
         EpisodeReleaseNotificationsRepository.refreshAsync()
         kotlinx.coroutines.delay(5_000)
@@ -725,6 +728,7 @@ internal fun MainAppContent(
                     AppVisibility.Foreground -> {
                         UsenetRepository.onAppForegrounded()
                         NetworkStatusRepository.requestForegroundRefresh()
+                        stream.streammux.app.SpeedTest.look()
                         DeviceSessionRegistration.registerIfAuthenticated()
                         MemberAccessRepository.refreshIfStale()
                         if (syncProfileId != null) {
@@ -1501,8 +1505,8 @@ internal fun MainAppContent(
                     },
                     onBumperLeft = {
                         if (currentRoute is TabsRoute) {
-                            val tabs = AppScreenTab.entries
-                            activateTab(tabs[(selectedTab.ordinal - 1 + tabs.size) % tabs.size])
+                            val tabs = AppScreenTab.entries.filter { it != AppScreenTab.LiveTv || stream.streammux.app.live.LiveTv.lineup.value?.channels?.isNotEmpty() == true }
+                            activateTab(tabs[(tabs.indexOf(selectedTab) - 1 + tabs.size) % tabs.size])
                             true
                         } else {
                             false
@@ -1510,8 +1514,8 @@ internal fun MainAppContent(
                     },
                     onBumperRight = {
                         if (currentRoute is TabsRoute) {
-                            val tabs = AppScreenTab.entries
-                            activateTab(tabs[(selectedTab.ordinal + 1) % tabs.size])
+                            val tabs = AppScreenTab.entries.filter { it != AppScreenTab.LiveTv || stream.streammux.app.live.LiveTv.lineup.value?.channels?.isNotEmpty() == true }
+                            activateTab(tabs[(tabs.indexOf(selectedTab) + 1) % tabs.size])
                             true
                         } else {
                             false
@@ -1531,6 +1535,7 @@ internal fun MainAppContent(
                         val tabName = when (selectedTab) {
                             AppScreenTab.Home -> "home"
                             AppScreenTab.Search -> "search"
+                            AppScreenTab.LiveTv -> "live_tv"
                             AppScreenTab.Library -> "library"
                             AppScreenTab.Settings -> "settings"
                         }
@@ -2248,7 +2253,7 @@ internal fun MainAppContent(
                 onStartFromBeginning = selectedContinueWatchingForActions
                     ?.takeIf { !it.isNextUp && canPlayContinueWatching(it) }
                     ?.let { item -> { onContinueWatchingStartFromBeginning(item) } },
-                onPlayManually = selectedContinueWatchingForActions
+                onPlayManually = selectedContinueWatchingForActions?.takeUnless { StreamMuxConfig.ENABLED }
                     ?.let { item -> { onContinueWatchingPlayManually(item) } },
                 onMarkWatched = selectedContinueWatchingForActions
                     ?.takeIf { it.canMarkWatched() }

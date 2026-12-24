@@ -3932,3 +3932,17 @@ svg {
   align-items: center;
   gap: 6px;
 }
+
+.playback-error-action[hidden] {
+  display: none;
+}
+
+.playback-error-action.quiet {
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
+}
+
+/* A channel has no length to show or to move in. */
+.player.live :is(#seek, #chapterMarks, .time-row, #timeLabel, #streamInfoButton, .action[data-command="speed"]) {
+  display: none;
+}

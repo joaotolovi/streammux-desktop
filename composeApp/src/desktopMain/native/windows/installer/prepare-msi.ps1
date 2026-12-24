@@ -32,13 +32,15 @@ function Assert-Value($Sql, $Expected) {
 }
 
 Assert-Value 'SELECT `Value` FROM `Property` WHERE `Property` = ''UpgradeCode''' '{395990EE-9B8A-3548-922C-E7A23A495B8D}'
-Assert-Value 'SELECT `Property` FROM `WixRemoveFolderEx`' 'RM_RF48431AECBD69377EA800D62616352F20'
+# jpackage names it after the application.
+$cleanup = [string](Invoke-Query 'SELECT `Property` FROM `WixRemoveFolderEx`')
+if ($cleanup -notmatch '^RM_RF[0-9A-F]{32}$') { throw "Unexpected cleanup property: $cleanup" }
 Assert-Value 'SELECT `Action` FROM `CustomAction` WHERE `Source` = ''WixCA''' 'WixRemoveFoldersEx'
 Assert-Value 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''InstallInitialize''' '1500'
 Assert-Value 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''ProcessComponents''' '1600'
 
 $component = Invoke-Query 'SELECT `Component_` FROM `WixRemoveFolderEx`'
-$lookup = Invoke-Query 'SELECT `Signature_` FROM `AppSearch` WHERE `Property` = ''RM_RF48431AECBD69377EA800D62616352F20'''
+$lookup = Invoke-Query ('SELECT `Signature_` FROM `AppSearch` WHERE `Property` = ''{0}''' -f $cleanup)
 if (!$component -or !$lookup) { throw 'Missing jpackage cleanup identifiers' }
 
 Invoke-Query 'DELETE FROM `InstallExecuteSequence` WHERE `Action` = ''WixRemoveFoldersEx'''

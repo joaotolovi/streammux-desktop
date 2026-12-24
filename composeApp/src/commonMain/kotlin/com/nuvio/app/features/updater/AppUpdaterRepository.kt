@@ -67,10 +67,10 @@ internal object AppUpdaterRepository {
         val source = AppUpdaterPlatform.releaseSource
         val response = httpRequestRaw(
             method = "GET",
-            url = "https://api.github.com/repos/${source.owner}/${source.repo}/${releasePath(channel)}",
+            url = (stream.streammux.app.StreamMux.updates ?: "https://api.github.com/repos/${source.owner}/${source.repo}/") + releasePath(channel),
             headers = mapOf(
                 "Accept" to "application/vnd.github+json",
-                "User-Agent" to source.userAgent,
+                "User-Agent" to (stream.streammux.app.StreamMux.appAgent ?: source.userAgent),
             ),
             body = "",
         )

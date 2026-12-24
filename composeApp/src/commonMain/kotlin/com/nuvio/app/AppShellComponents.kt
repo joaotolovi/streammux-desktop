@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +116,7 @@ import nuvio.composeapp.generated.resources.compose_nav_settings
 import nuvio.composeapp.generated.resources.compose_settings_page_root
 import nuvio.composeapp.generated.resources.sidebar_library
 import nuvio.composeapp.generated.resources.sidebar_search
+import nuvio.composeapp.generated.resources.smx_tv_tab
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -277,6 +279,8 @@ internal fun AppTabHost(
                     scrollToTopRequests = requests.searchScrollToTopRequests,
                 )
             }
+
+            AppScreenTab.LiveTv -> stream.streammux.app.live.LiveTvScreen(Modifier.fillMaxSize())
 
             AppScreenTab.Library -> {
                 LibraryScreen(
@@ -762,7 +766,9 @@ internal fun DesktopHoverSidebar(
             } else {
                 0.dp
             }
-            val navColumnHeight = DesktopSidebarItemHeight * AppScreenTab.entries.size
+            val liveLineup by stream.streammux.app.live.LiveTv.lineup.collectAsStateWithLifecycle()
+            val liveShown = liveLineup?.channels?.isNotEmpty() == true || selectedTab == AppScreenTab.LiveTv
+            val navColumnHeight = DesktopSidebarItemHeight * (AppScreenTab.entries.size - if (liveShown) 0 else 1)
             val centeredNavTop = ((maxHeight - navColumnHeight) / 2).coerceAtLeast(0.dp)
             val availableNavOffset = (maxHeight - navColumnHeight - centeredNavTop).coerceAtLeast(0.dp)
             val navColumnOffset = (minNavTop - centeredNavTop)
@@ -847,6 +853,20 @@ internal fun DesktopHoverSidebar(
                     Icon(
                         painter = painterResource(Res.drawable.sidebar_search),
                         contentDescription = stringResource(Res.string.compose_nav_search),
+                        modifier = Modifier.size(DesktopSidebarIconSize),
+                        tint = color,
+                    )
+                }
+                if (liveShown) DesktopSidebarItem(
+                    id = "sidebar_live_tv",
+                    label = stringResource(Res.string.smx_tv_tab),
+                    selected = selectedTab == AppScreenTab.LiveTv,
+                    expanded = sidebarExpanded,
+                    onClick = { selectTab(AppScreenTab.LiveTv) },
+                ) { color ->
+                    Icon(
+                        imageVector = Icons.Filled.LiveTv,
+                        contentDescription = stringResource(Res.string.smx_tv_tab),
                         modifier = Modifier.size(DesktopSidebarIconSize),
                         tint = color,
                     )

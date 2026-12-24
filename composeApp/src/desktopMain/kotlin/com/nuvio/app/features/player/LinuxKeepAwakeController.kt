@@ -9,7 +9,7 @@ internal class LinuxKeepAwakeController(
     private val acquireScreenSaver: () -> AutoCloseable = ::acquireDesktopIdleInhibitors,
     private val startSystemdInhibit: () -> Process = {
         ProcessBuilder(
-            "systemd-inhibit", "--what=idle:sleep", "--who=Nuvio",
+            "systemd-inhibit", "--what=idle:sleep", "--who=${stream.streammux.app.brand}",
             "--why=Media playback", "--mode=block", "cat",
         ).redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)

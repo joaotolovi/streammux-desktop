@@ -13,6 +13,7 @@ const playbackErrorTitle = document.getElementById("playbackErrorTitle");
 const playbackErrorMessage = document.getElementById("playbackErrorMessage");
 const playbackErrorAction = document.getElementById("playbackErrorAction");
 const playbackErrorActionLabel = document.getElementById("playbackErrorActionLabel");
+const playbackErrorRetry = document.getElementById("playbackErrorRetry");
 const pauseMetadataOverlay = document.getElementById("pauseMetadataOverlay");
 const pauseWatchingLabel = document.getElementById("pauseWatchingLabel");
 const pauseLogo = document.getElementById("pauseLogo");
@@ -253,6 +254,8 @@ let state = {
   playbackErrorTitle: "Playback error",
   playbackErrorMessage: "",
   playbackErrorActionLabel: "Go back",
+  playbackErrorRetryLabel: "",
+  isLive: false,
   sourcesPanelTitle: "Sources",
   episodesPanelTitle: "Episodes",
   streamsPanelTitle: "Streams",
@@ -2598,6 +2601,9 @@ const renderPlaybackError = () => {
   playbackErrorTitle.textContent = titleText || "Playback error";
   playbackErrorMessage.textContent = messageText;
   playbackErrorActionLabel.textContent = actionText || "Go back";
+  playbackErrorRetry.textContent = state.playbackErrorRetryLabel || "";
+  playbackErrorRetry.hidden = !state.playbackErrorRetryLabel;
+  playbackErrorAction.classList.toggle("quiet", Boolean(state.playbackErrorRetryLabel));
   playbackErrorAction.setAttribute("aria-label", actionText || "Go back");
 
   return showError;
@@ -2821,6 +2827,7 @@ const renderChrome = () => {
   if (!state.isInPip && isPipLocked) setPipLocked(false);
   root.classList.toggle("chrome-hidden", Boolean(showError || !state.controlsVisible));
   root.classList.toggle("modal-open", Boolean(activeModal));
+  root.classList.toggle("live", Boolean(state.isLive));
   root.classList.toggle("info-open", activeModal === "streamInfo");
   root.classList.toggle("source-visible", Boolean(!showError && !isPlaying && !state.isLoading && (state.streamTitle || state.providerName)));
   root.classList.toggle("cursor-hidden", !showError && !state.controlsVisible && !activeModal);

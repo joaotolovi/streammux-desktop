@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+private val AUTO_CHECK_INTERVAL = 1.hours
 
 data class AppUpdate(
     val tag: String,
@@ -48,11 +53,15 @@ class AppUpdaterController internal constructor(
     private val scope: CoroutineScope,
     private val preferences: UpdatePreferences = UpdatePreferences.shared,
     private val fetchUpdate: suspend (UpdateChannel) -> Result<AppUpdate> = AppUpdaterRepository::getLatestChannelUpdate,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val _uiState = MutableStateFlow(AppUpdaterUiState(updateChannel = preferences.channel.value))
     val uiState: StateFlow<AppUpdaterUiState> = _uiState.asStateFlow()
 
     private var autoCheckStarted = false
+    private var lastAutoCheck: TimeMark? = null
+    /** Closed by the person: not offered again until the app starts anew, only by a check they ask for. */
+    private var closedTag: String? = null
     private var updateCheckJob: Job? = null
     private var downloadJob: Job? = null
 
@@ -79,6 +88,16 @@ class AppUpdaterController internal constructor(
             return
         }
         autoCheckStarted = true
+        lastAutoCheck = timeSource.markNow()
+        checkForUpdates(force = false, showNoUpdateFeedback = false)
+    }
+
+    /** The app can stay open in the background for days: coming back to it looks for a new version too. */
+    fun onAppShown() {
+        val last = lastAutoCheck ?: return
+        val state = _uiState.value
+        if (last.elapsedNow() < AUTO_CHECK_INTERVAL || state.isChecking || state.isDownloading || state.showDialog) return
+        lastAutoCheck = timeSource.markNow()
         checkForUpdates(force = false, showNoUpdateFeedback = false)
     }
 
@@ -117,7 +136,7 @@ class AppUpdaterController internal constructor(
                     VersionUtils.isRemoteNewer(update.tag, AppUpdaterPlatform.currentVersionName)
                 }
                 val ignored = ignoredTag != null && ignoredTag == update.tag
-                val shouldShowDialog = remoteNewer && (force || !ignored)
+                val shouldShowDialog = remoteNewer && (force || (!ignored && update.tag != closedTag))
 
                 _uiState.update { state ->
                     state.copy(
@@ -176,6 +195,7 @@ class AppUpdaterController internal constructor(
     )
 
     fun dismissDialog() {
+        closedTag = _uiState.value.update?.tag
         _uiState.update { state ->
             state.copy(
                 showDialog = false,

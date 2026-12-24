@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="smx_signin_title">Everything ready to watch.</string>
+    <string name="smx_signin_body">Sign in once. Your sources, languages and subtitles come with your account.</string>
+    <string name="smx_signin_site">Sign in on the website</string>
+    <string name="smx_signin_opening">Opening the website…</string>
+    <string name="smx_signin_waiting_title">Confirm on the website</string>
+    <string name="smx_signin_waiting_body">Check that the code is the same and tap Connect. Then come back here.</string>
+    <string name="smx_signin_open_again">Open the website again</string>
+    <string name="smx_signin_entering">Signing you in…</string>
+    <string name="smx_signin_expired">The code expired. Try again.</string>
+    <string name="smx_signin_failed">Could not sign in on the website. Check the connection and try again.</string>
+    <string name="smx_signin_or">or with your email</string>
+    <string name="smx_signin_email">Email</string>
+    <string name="smx_signin_password">Password</string>
+    <string name="smx_signin_submit">Sign in</string>
+    <string name="smx_signin_cancel">Cancel</string>
+    <string name="smx_signin_create">Don’t have an account? Create one</string>
+    <string name="smx_play_waiting">Finding the stream…</string>
+    <string name="smx_plan_missing">No active plan</string>
+    <string name="smx_plan_missing_hint">Activate your plan at streammux.stream to watch.</string>
+    <string name="smx_plan_missing_managed">Ask whoever manages your access to renew it.</string>
+    <string name="smx_cannot_play">This title could not be played right now.</string>
+    <string name="smx_tv_title">Live TV</string>
+    <string name="smx_tv_tab">TV</string>
+    <string name="smx_tv_favorites">Favorites</string>
+    <string name="smx_tv_recent">Recent</string>
+    <string name="smx_tv_search">Search channels</string>
+    <string name="smx_tv_search_hint">Channel or show</string>
+    <string name="smx_tv_nothing">Nothing found with that name.</string>
+    <string name="smx_tv_no_guide">No listings</string>
+    <string name="smx_tv_down">This channel is off the air right now. Try another one.</string>
+    <string name="smx_tv_next">Next, %1$s: %2$s</string>
+    <string name="smx_tv_favorite">Favorite</string>
+    <string name="smx_tv_fullscreen">Full screen</string>
+    <string name="smx_tv_close">Close</string>
+</resources>

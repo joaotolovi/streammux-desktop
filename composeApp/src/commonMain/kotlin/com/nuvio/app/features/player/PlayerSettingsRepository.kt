@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.abs
+import stream.streammux.app.StreamMux
 
 val STREAM_AUTO_PLAY_TIMEOUT_VALUES: List<Int> = listOf(
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, Int.MAX_VALUE
@@ -156,7 +157,7 @@ val PlayerSettingsUiState.streamAutoPlayFallbackActive: Boolean
         !externalPlayerEnabled
 
 object PlayerSettingsRepository {
-    private val _uiState = MutableStateFlow(PlayerSettingsUiState())
+    private val _uiState = MutableStateFlow(StreamMux.playback(PlayerSettingsUiState()))
     val uiState: StateFlow<PlayerSettingsUiState> = _uiState.asStateFlow()
 
     private var hasLoaded = false
@@ -1519,7 +1520,7 @@ object PlayerSettingsRepository {
     }
 
     private fun publish() {
-        _uiState.value = PlayerSettingsUiState(
+        _uiState.value = StreamMux.playback(PlayerSettingsUiState(
             useLegacyPlayerLayout = useLegacyPlayerLayout,
             showLoadingOverlay = showLoadingOverlay,
             showPlayerLoadingStatus = showPlayerLoadingStatus,
@@ -1623,7 +1624,7 @@ object PlayerSettingsRepository {
             iosGamma = iosGamma,
             nvidiaRtxSuperResolutionEnabled = nvidiaRtxSuperResolutionEnabled,
             nvidiaRtxHdrEnabled = nvidiaRtxHdrEnabled,
-        )
+        ))
     }
 
     private fun normalizeStreamAutoPlaySource(source: StreamAutoPlaySource): StreamAutoPlaySource {

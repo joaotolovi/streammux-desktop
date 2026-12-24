@@ -2283,6 +2283,11 @@ JNIEXPORT jlong JNICALL NP(bufferedPositionMs)(JNIEnv *, jobject, jlong handle) 
     return static_cast<jlong>(buffered * 1000.0);
 }
 
+JNIEXPORT jboolean JNICALL NP(isCacheFull)(JNIEnv *, jobject, jlong handle) {
+    Player *p = asPlayer(handle);
+    return p && mpvGetFlag(p->mpv, "demuxer-cache-idle") ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jboolean JNICALL NP(isLoading)(JNIEnv *, jobject, jlong handle) {
     Player *p = asPlayer(handle);
     if (!p) return JNI_TRUE;

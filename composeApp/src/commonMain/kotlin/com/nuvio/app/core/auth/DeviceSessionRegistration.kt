@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import stream.streammux.app.StreamMuxConfig
 
 private val REGISTRATION_INTERVAL = 15.minutes
 

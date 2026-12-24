@@ -857,7 +857,7 @@ internal fun StreamList(
                         key = "streams_empty",
                         contentType = STREAM_CONTENT_TYPE_EMPTY,
                     ) {
-                        EmptyStateBlock(reason = uiState.emptyStateReason)
+                        EmptyStateBlock(reason = uiState.emptyStateReason, missingPlan = stream.streammux.app.PlanState.missing())
                     }
                 }
 
@@ -1511,6 +1511,7 @@ private fun LoadingStateBlock(
 private fun EmptyStateBlock(
     reason: StreamsEmptyStateReason?,
     modifier: Modifier = Modifier,
+    missingPlan: stream.streammux.app.PlanState.Missing? = null,
 ) {
     val title: String
     val message: String
@@ -1548,14 +1549,14 @@ private fun EmptyStateBlock(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = title,
+            text = if (missingPlan != null) stringResource(Res.string.smx_plan_missing) else title,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
+        if (missingPlan != null) stream.streammux.app.PlanState.Hint(missingPlan) else Text(
             text = message,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),

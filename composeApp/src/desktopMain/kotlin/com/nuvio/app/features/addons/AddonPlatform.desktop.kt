@@ -59,6 +59,7 @@ internal val desktopHttpClient = OkHttpClient.Builder()
             chain.proceed(request)
         }
     }
+    .addInterceptor(stream.streammux.app.streamMuxPatience)
     .build()
 
 private const val truncationSuffix = "\n...[truncated]"
@@ -167,7 +168,7 @@ private fun buildDesktopRequest(
     bodyBytes: ByteArray? = null,
 ): Request {
     val normalizedMethod = method.trim().uppercase().ifBlank { "GET" }
-    val sanitizedHeaders = headers.withoutAcceptEncoding()
+    val sanitizedHeaders = (headers + stream.streammux.app.StreamMux.headersFor(url)).withoutAcceptEncoding()
     val builder = Request.Builder().url(url.encodeUnsafeHttpUrlCharacters())
     sanitizedHeaders.forEach { (key, value) ->
         if (key.isNotBlank() && value.isNotBlank()) {

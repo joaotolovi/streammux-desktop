@@ -500,7 +500,11 @@ internal fun StreamDestination(
         episode = launch.episodeNumber,
         manualSelection = launch.manualSelection,
     )
-    val showLoadingScreen = autoPlayNavigationStarted || resolvingDebridStream || resolvingYouTubeStream || preparingServerStream || streamsUiState.shouldShowAutoPlayLoading(
+    var autoPlayHandled by rememberSaveable(launch.videoId, effectiveVideoId) { mutableStateOf(false) }
+    val searchGoesOn = !launch.manualSelection && stream.streammux.app.SearchAgain.goesOn(streamsUiState, expectedStreamsRequestToken, opened = autoPlayHandled, leave = onBack) {
+        StreamsRepository.reload(launch.type, effectiveVideoId, launch.parentMetaId, launch.seasonNumber, launch.episodeNumber)
+    }
+    val showLoadingScreen = searchGoesOn || autoPlayNavigationStarted || resolvingDebridStream || resolvingYouTubeStream || preparingServerStream || streamsUiState.shouldShowAutoPlayLoading(
         expectedRequestToken = expectedStreamsRequestToken,
         settings = playerSettings,
         manualSelection = launch.manualSelection,
@@ -535,7 +539,6 @@ internal fun StreamDestination(
     DisposableEffect(usenetPrefetchOwner) {
         onDispose { UsenetPlayback.cancelPrefetch(usenetPrefetchOwner) }
     }
-    var autoPlayHandled by rememberSaveable(launch.videoId, effectiveVideoId) { mutableStateOf(false) }
     LaunchedEffect(
         streamsUiState.autoPlayStream,
         streamsUiState.requestToken,

@@ -94,6 +94,8 @@ internal object NativePlayerBridge {
     external fun durationMs(handle: Long): Long
     external fun positionMs(handle: Long): Long
     external fun bufferedPositionMs(handle: Long): Long
+    /** Whether mpv holds all the film it wants and stopped fetching more. */
+    external fun isCacheFull(handle: Long): Boolean
     external fun isLoading(handle: Long): Boolean
     external fun isEnded(handle: Long): Boolean
     external fun isPaused(handle: Long): Boolean

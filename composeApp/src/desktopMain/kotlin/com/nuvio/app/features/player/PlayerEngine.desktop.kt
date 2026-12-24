@@ -142,7 +142,9 @@ private fun NativePlayerSurface(
     val controller = remember(host) { NativePlayerController(host) }
     val hostFirstPaintComplete = remember { mutableStateOf(false) }
     val hostFirstFullSizePaintComplete = remember { mutableStateOf(false) }
-    val playbackHeaders = remember(sourceHeaders) { sanitizePlaybackHeaders(sourceHeaders) }
+    val playbackHeaders = remember(sourceHeaders, sourceUrl) {
+        sanitizePlaybackHeaders(stream.streammux.app.StreamMux.playerHeaders(sourceUrl, sourceHeaders))
+    }
     val latestExternalSubtitles = rememberUpdatedState(externalSubtitles)
     val autoSyncScope = rememberCoroutineScope()
     val autoSyncCoordinator = remember(sourceUrl, playbackHeaders, autoSyncScope) {

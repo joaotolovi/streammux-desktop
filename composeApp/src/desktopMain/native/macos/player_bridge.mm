@@ -159,6 +159,7 @@ static jstring javaStringFromNSString(JNIEnv *env, NSString *value) {
 - (long long)positionMs;
 - (long long)bufferedPositionMs;
 - (BOOL)isLoading;
+- (BOOL)isCacheFull;
 - (BOOL)isEnded;
 - (NSString *)audioTracksJson;
 - (NSString *)subtitleTracksJson;
@@ -1165,6 +1166,7 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
     std::atomic<double> _cachedSpeed;
     std::atomic_bool _cachedPaused;
     std::atomic_bool _cachedLoading;
+    std::atomic_bool _cachedCacheFull;
     std::atomic_bool _cachedEnded;
     std::mutex _subtitleStyleMutex;
     BOOL _hasAppliedSubtitleStyle;
@@ -1208,6 +1210,7 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
     _cachedSpeed.store(1.0);
     _cachedPaused.store(!playWhenReady);
     _cachedLoading.store(true);
+    _cachedCacheFull.store(false);
     _cachedEnded.store(false);
     _mpvEventQueue = dispatch_queue_create("com.nuvio.desktop.mpv-events", DISPATCH_QUEUE_SERIAL);
     _mpvDrainQueue = dispatch_queue_create("com.nuvio.desktop.mpv-drain", DISPATCH_QUEUE_SERIAL);
@@ -2524,6 +2527,10 @@ static void nuvioMpvWakeup(void *ctx) {
     return (long long)llround(fmax(bufferedPosition, 0.0) * 1000.0);
 }
 
+- (BOOL)isCacheFull {
+    return _cachedCacheFull.load();
+}
+
 - (BOOL)isLoading {
     return _cachedLoading.load();
 }
@@ -2556,6 +2563,7 @@ static void nuvioMpvWakeup(void *ctx) {
     _cachedDurationSeconds.store(std::isfinite(duration) ? fmax(duration, 0.0) : 0.0);
     _cachedCacheAheadSeconds.store(std::isfinite(cacheAhead) ? fmax(cacheAhead, 0.0) : 0.0);
     _cachedLoading.store(loading);
+    _cachedCacheFull.store([self flagProperty:"demuxer-cache-idle" fallback:NO]);
     _cachedEnded.store(ended);
     std::lock_guard<std::mutex> guard(_cachedPositionLock);
     if (_cachedPositionGeneration != positionGeneration) return;
@@ -3727,6 +3735,17 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_bufferedPositionMs
     if (handle == 0) return 0;
     MpvWebPlayer *player = (__bridge MpvWebPlayer *)(void *)(intptr_t)handle;
     return [player bufferedPositionMs];
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_isCacheFull(
+    JNIEnv * /* env */,
+    jobject /* bridge */,
+    jlong handle
+) {
+    if (handle == 0) return JNI_FALSE;
+    MpvWebPlayer *player = (__bridge MpvWebPlayer *)(void *)(intptr_t)handle;
+    return [player isCacheFull] ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

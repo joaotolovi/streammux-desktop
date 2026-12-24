@@ -1,0 +1,119 @@
+# StreamMux for computers: one installer per system, each built on that system.
+name: StreamMux desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to build
+        type: choice
+        options: [all, windows, macos, linux]
+        default: all
+
+permissions:
+  contents: read
+
+env:
+  # The players for Windows and macOS are large files that only upstream's repository keeps.
+  LFS_URL: https://github.com/NuvioMedia/NuvioDesktop.git/info/lfs
+  BUILD: -Pstreammux=true -Pcompose.desktop.packaging.checkJdkVendor=false --no-configuration-cache --no-daemon --console=plain
+
+jobs:
+  windows:
+    if: inputs.target == 'all' || inputs.target == 'windows'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      WEBVIEW2_VERSION: 1.0.4078.44
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch the player
+        shell: bash
+        run: |
+          git -c "lfs.url=$LFS_URL" lfs pull --include="composeApp/src/desktopMain/native/windows/runtime/**"
+          test "$(wc -c < composeApp/src/desktopMain/native/windows/runtime/libmpv-2.dll)" -gt 1000000
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Fetch the WebView2 SDK
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version $env:WEBVIEW2_VERSION -OutputDirectory "$env:RUNNER_TEMP\nuget" -DirectDownload -NonInteractive -NoCache
+          "WEBVIEW2_ROOT=$env:RUNNER_TEMP\nuget\Microsoft.Web.WebView2.$env:WEBVIEW2_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build
+        shell: bash
+        run: ./gradlew :composeApp:packageReleaseMsi "-Pnuvio.webview2.dir=$WEBVIEW2_ROOT" $BUILD
+      - name: Install, look inside and uninstall
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem composeApp\build\compose\release-msis\StreamMux-Windows-x64-*.msi | Select-Object -First 1).FullName
+          function Setup($verb) {
+            $done = Start-Process msiexec.exe -ArgumentList $verb, "`"$msi`"", '/qn', '/l*v', "$env:RUNNER_TEMP\msi.log" -Wait -PassThru
+            if ($done.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 80; throw "msiexec $verb failed: $($done.ExitCode)" }
+          }
+          Setup '/i'
+          $app = "$env:ProgramFiles\StreamMux"
+          if (!(Test-Path "$app\StreamMux.exe")) { throw 'StreamMux.exe was not installed' }
+          $inside = & jar tf (Get-ChildItem "$app\app" -Filter 'composeApp-desktop-*.jar' | Select-Object -First 1).FullName
+          foreach ($file in 'player_bridge.dll', 'libmpv-2.dll', 'WebView2Loader.dll') {
+            if ($inside -notcontains "native/windows/$file") { throw "Missing $file" }
+          }
+          Setup '/x'
+          if (Test-Path "$app\StreamMux.exe") { throw 'Uninstalling left the app behind' }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: composeApp/build/compose/release-msis/*.msi, if-no-files-found: error, retention-days: 14 }
+
+  macos:
+    if: inputs.target == 'all' || inputs.target == 'macos'
+    name: macos ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch the player
+        run: |
+          git -c "lfs.url=$LFS_URL" lfs pull --include="composeApp/src/desktopMain/native/macos/runtime/${{ matrix.arch }}/**"
+          python3 scripts/check-macos-libmpv.py "composeApp/src/desktopMain/native/macos/runtime/${{ matrix.arch }}"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build
+        run: ./gradlew :composeApp:packageReleaseDmg -Pnuvio.macos.arch=${{ matrix.arch }} $BUILD
+      - uses: actions/upload-artifact@v7
+        with: { name: "macos-${{ matrix.arch }}", path: composeApp/build/compose/release-dmgs/*.dmg, if-no-files-found: error, retention-days: 14 }
+
+  linux:
+    if: inputs.target == 'all' || inputs.target == 'linux'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      APPIMAGETOOL_VERSION: "1.9.1"
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash ./scripts/linux/install-desktop-build-dependencies.sh fakeroot rpm
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build
+        run: |
+          set -euo pipefail
+          export APPIMAGETOOL="$RUNNER_TEMP/appimagetool"
+          curl -fsSL -o "$APPIMAGETOOL" "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage"
+          echo "$APPIMAGETOOL_SHA256  $APPIMAGETOOL" | sha256sum -c
+          chmod +x "$APPIMAGETOOL"
+          export APPIMAGE_WEBSITE_URL=https://streammux.stream
+          ./gradlew :composeApp:packageReleaseDeb :composeApp:packageReleaseRpm :composeApp:packageReleaseAppImage $BUILD
+          mkdir out
+          version=$(cat streammux/desktop-version.txt)
+          cp composeApp/build/compose/release-appimages/*.AppImage out/
+          cp composeApp/build/compose/binaries/main-release/deb/*.deb "out/StreamMux-Linux-x86_64-$version.deb"
+          cp composeApp/build/compose/binaries/main-release/rpm/*.rpm "out/StreamMux-Linux-x86_64-$version.rpm"
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: out/*, if-no-files-found: error, retention-days: 14 }

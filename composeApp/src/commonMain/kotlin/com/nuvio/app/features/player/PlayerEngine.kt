@@ -168,6 +168,10 @@ data class PlayerControlsState(
     val playbackErrorTitle: String = "Playback error",
     val playbackErrorMessage: String = "",
     val playbackErrorActionLabel: String = "Go back",
+    /** Empty when trying again makes no sense. */
+    val playbackErrorRetryLabel: String = "",
+    /** A channel: it has no length, so nothing of time is shown. */
+    val isLive: Boolean = false,
     val sourcesPanelTitle: String = "Sources",
     val episodesPanelTitle: String = "Episodes",
     val streamsPanelTitle: String = "Streams",

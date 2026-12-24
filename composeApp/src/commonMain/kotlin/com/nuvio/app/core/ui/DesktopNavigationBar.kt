@@ -106,13 +106,9 @@ internal fun DesktopNavigationBar(
             iconSize = iconSize,
             modifier = Modifier.width(trackWidth).height(iconSize + 20.dp).hoverable(interactionSource),
             focusIdForIndex = { index ->
-                "top_nav_" + when (index) {
-                    0 -> "home"
-                    1 -> "search"
-                    2 -> "library"
-                    3 -> "settings"
-                    else -> "item_$index"
-                }
+                // The TV tab sits third, and only when the account has channels.
+                val names = if (items.size > 4) listOf("home", "search", "live_tv", "library", "settings") else listOf("home", "search", "library", "settings")
+                "top_nav_" + (names.getOrNull(index) ?: "item_$index")
             },
         ) {
             Box(

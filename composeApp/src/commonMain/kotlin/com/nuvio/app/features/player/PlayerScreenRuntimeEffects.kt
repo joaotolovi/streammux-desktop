@@ -463,6 +463,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     BindPlayerUiVisibilityEffects()
     BindPlayerMetadataAndSkipEffects()
     BindPartyEffects()
+    filmKeeper.Keep()
 
     DisposableEffect(activeSourceUrl) {
         val effectSourceUrl = activeSourceUrl

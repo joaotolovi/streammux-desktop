@@ -69,6 +69,7 @@ import kotlin.math.roundToInt
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import stream.streammux.app.StreamMuxConfig
 
 private val playerControlsLog = Logger.withTag("PlayerControls")
 
@@ -376,6 +377,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         playbackErrorTitle = stringResource(Res.string.compose_player_playback_error),
         playbackErrorMessage = errorMessage.orEmpty(),
         playbackErrorActionLabel = stringResource(Res.string.compose_player_go_back),
+        playbackErrorRetryLabel = if (filmKeeper.canRetry) stringResource(Res.string.action_retry) else "",
         sourcesPanelTitle = stringResource(Res.string.compose_player_panel_sources),
         episodesPanelTitle = stringResource(Res.string.compose_player_panel_episodes),
         streamsPanelTitle = stringResource(Res.string.compose_player_panel_streams),
@@ -479,7 +481,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             playerSettingsUiState.introDbApiKey.isNotBlank() &&
             !activeSubmitIntroImdbId().isNullOrBlank(),
         showVideoSettings = isIos,
-        showSources = activeVideoId != null,
+        showSources = activeVideoId != null && !StreamMuxConfig.ENABLED,
         showEpisodes = isSeries,
         showExternalPlayer = if (isDesktop) canOpenExternalPlayer() else args.onOpenInExternalPlayer != null,
         durationMs = playbackSnapshot.durationMs,
@@ -714,6 +716,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     }
                 },
                 onError = { message ->
+                    if (message != null && filmKeeper.caught(message) { !isDesktop && maybeFailoverPlaybackEngine(resolvedAutoEngine) }) {
+                        return@PlatformPlayerSurface
+                    }
                     if (message != null && tryRefreshExpiredLinkAfterError(message)) {
                         return@PlatformPlayerSurface
                     }
@@ -905,7 +910,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
-            onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
+            onSourcesClick = if (activeVideoId != null && !StreamMuxConfig.ENABLED) { { openSourcesPanel() } } else null,
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
@@ -1143,6 +1148,7 @@ internal fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: 
             if (!isPartySynced) return false
             selectPlaybackSpeed(value.toFloat())
         }
+        "retryPlayback" -> filmKeeper.retry()
         "streamInfo" -> refreshStreamInfo()
         "selectChapter" -> {
             selectChapter(value.toInt())
@@ -2091,7 +2097,8 @@ private fun BoxScope.RenderPlaybackOverlays(
             showOpeningOverlay = playerSettingsUiState.showLoadingOverlay &&
                 !initialLoadCompleted &&
                 errorMessage == null &&
-                !suppressOpeningOverlay,
+                !suppressOpeningOverlay &&
+                !filmKeeper.goesOn,
             backdropArtwork = background ?: poster,
             logo = logo,
             title = title,
@@ -2147,6 +2154,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             } else {
                 null
             },
+            onRetryError = if (filmKeeper.canRetry) { { filmKeeper.retry() } } else null,
             onDismissError = { requestBack() },
         )
     }

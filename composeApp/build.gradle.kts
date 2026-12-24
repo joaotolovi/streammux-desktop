@@ -462,7 +462,12 @@ val desktopVersionProps = Properties().apply {
         desktopVersionConfigFile.inputStream().use { load(it) }
     }
 }
+// StreamMux on the computer: -Pstreammux=true. The same name and number in every installer.
+val streammuxDesktop = providers.gradleProperty("streammux").orNull == "true"
+val desktopBrand = if (streammuxDesktop) "StreamMux" else "Nuvio"
+val streammuxDesktopVersion = rootProject.file("streammux/desktop-version.txt").readText().trim()
 val desktopReleaseVersionName = (
+    streammuxDesktopVersion.takeIf { streammuxDesktop } ?:
     providers.gradleProperty("nuvio.desktop.versionName").orNull
         ?: System.getenv("NUVIO_DESKTOP_VERSION_NAME")
         ?: supabaseProps.getProperty("NUVIO_DESKTOP_VERSION_NAME")
@@ -480,9 +485,10 @@ val desktopReleaseVersionCode = (
     )?.trim()
     ?.takeIf { it.isNotBlank() }
     ?.toIntOrNull()
-    ?: 1
+    ?.takeUnless { streammuxDesktop }
+    ?: if (streammuxDesktop) streammuxDesktopVersion.split(".").fold(0) { code, part -> code * 100 + part.toInt() } else 1
 val desktopReleasePackageVersion = jpackageCompatibleVersion(desktopReleaseVersionName)
-val windowsMsiUpgradeUuid = "395990ee-9b8a-3548-922c-e7a23a495b8d"
+val windowsMsiUpgradeUuid = if (streammuxDesktop) "7b0c5a1e-4d0f-4c0b-9a53-2f8d6c1e7a90" else "395990ee-9b8a-3548-922c-e7a23a495b8d"
 val iosDistribution = (
     providers.gradleProperty("nuvio.ios.distribution").orNull
         ?: System.getenv("NUVIO_IOS_DISTRIBUTION")
@@ -510,6 +516,7 @@ val requestedGradleTasks = gradle.startParameter.taskNames.map { taskName ->
 }
 val requestedAndroidDistributions = requestedGradleTasks.mapNotNull { taskName ->
     when {
+        "streammux" in taskName -> "streammux"
         "playstore" in taskName -> "playstore"
         "full" in taskName -> "full"
         else -> null
@@ -533,13 +540,20 @@ val androidDistribution = (
         ?: requestedAndroidDistributions.singleOrNull()
         ?: "playstore"
     ).trim().lowercase()
-require(androidDistribution == "playstore" || androidDistribution == "full") {
+require(androidDistribution in setOf("playstore", "full", "streammux")) {
     "nuvio.android.distribution must be 'playstore' or 'full'."
 }
 val androidDistributionSourceDir = if (androidDistribution == "full") {
     "src/androidFull/kotlin"
 } else {
     "src/androidPlaystore/kotlin"
+}
+// The store edition with the updater of the full one.
+val streammuxAndroidSources = tasks.register<Sync>("streammuxAndroidSources") {
+    val updater = "com/nuvio/app/features/updater/**"
+    from("src/androidPlaystore/kotlin") { exclude(updater) }
+    from("src/androidFull/kotlin") { include(updater) }
+    into(layout.buildDirectory.dir("generated/streammux/androidKotlin"))
 }
 val runtimeLocalProperties = Properties().apply {
     val file = rootProject.file("local.properties")
@@ -563,8 +577,9 @@ fun runtimeConfigBoolean(key: String, default: Boolean): Boolean =
 val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generateRuntimeConfigs") {
     outputDir.set(generatedRuntimeConfigDir)
     localPropertiesFile.set(rootProject.layout.projectDirectory.file("local.properties"))
-    appVersionName.set(releaseAppVersionName)
-    appVersionCode.set(releaseAppVersionCode)
+    val streammuxVersion = rootProject.file("streammux/version.txt").readText().trim()
+    appVersionName.set(if (androidDistribution == "streammux") streammuxVersion else releaseAppVersionName)
+    appVersionCode.set(if (androidDistribution == "streammux") streammuxVersion.split(".").fold(0) { code, part -> code * 100 + part.toInt() } else releaseAppVersionCode)
     desktopAppVersionName.set(desktopReleaseVersionName)
     desktopAppVersionCode.set(desktopReleaseVersionCode)
     supabaseUrl.set(runtimeConfigValue("NUVIO_SUPABASE_URL"))
@@ -1348,7 +1363,7 @@ kotlin {
         }
         androidMain {
             kotlin.srcDir("src/jvmSharedMain/kotlin")
-            kotlin.srcDir(project.file(androidDistributionSourceDir))
+            kotlin.srcDir(if (androidDistribution == "streammux") streammuxAndroidSources else project.file(androidDistributionSourceDir))
             if (androidDistribution == "full") {
                 kotlin.srcDir(fullCommonSourceDir)
             }
@@ -1538,9 +1553,9 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = "Nuvio"
+            packageName = desktopBrand
             packageVersion = desktopReleasePackageVersion
-            vendor = "Nuvio Media"
+            vendor = if (streammuxDesktop) "StreamMux" else "Nuvio Media"
             if (isMacHost) {
                 appResourcesRootDir.set(macosPlayerAppResourcesRoot)
             }
@@ -1556,10 +1571,10 @@ compose.desktop {
                 "jdk.unsupported",
             )
             macOS {
-                bundleID = "com.nuvio.media.desktop"
-                iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
+                bundleID = if (streammuxDesktop) "stream.streammux.desktop" else "com.nuvio.media.desktop"
+                iconFile.set(project.file(if (streammuxDesktop) "../streammux/desktop/icons/nuvio-app-icon-transparent.icns" else "src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
                 infoPlist {
-                    extraKeysRawXml = """
+                    if (!streammuxDesktop) extraKeysRawXml = """
                         <key>CFBundleURLTypes</key>
                         <array>
                             <dict>
@@ -1593,18 +1608,18 @@ compose.desktop {
                 }
             }
             windows {
-                iconFile.set(project.file("src/desktopMain/resources/icons/app-icon-original-transparent.ico"))
+                iconFile.set(project.file(if (streammuxDesktop) "../streammux/desktop/icons/app-icon-original-transparent.ico" else "src/desktopMain/resources/icons/app-icon-original-transparent.ico"))
                 upgradeUuid = windowsMsiUpgradeUuid
                 shortcut = true
                 menu = true
-                menuGroup = "Nuvio"
+                menuGroup = desktopBrand
             }
             linux {
-                iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.png"))
-                debMaintainer = "contact@nuvio.tv"
+                iconFile.set(project.file(if (streammuxDesktop) "../streammux/desktop/icons/nuvio-app-icon-transparent.png" else "src/desktopMain/resources/icons/nuvio-app-icon-transparent.png"))
+                debMaintainer = if (streammuxDesktop) "38021321+joaotolovi@users.noreply.github.com" else "contact@nuvio.tv"
                 appRelease = "1"
                 shortcut = true
-                menuGroup = "Nuvio"
+                menuGroup = desktopBrand
                 appCategory = "AudioVideo"
             }
         }
@@ -1622,8 +1637,8 @@ tasks.withType<AbstractJPackageTask>()
     }
 
 val prepareLinuxJpackageResources = tasks.register<Sync>("prepareLinuxJpackageResources") {
-    from("src/desktopMain/resources/icons/nuvio-app-icon-transparent.png")
-    rename { "Nuvio.png" }
+    from(if (streammuxDesktop) "../streammux/desktop/icons/nuvio-app-icon-transparent.png" else "src/desktopMain/resources/icons/nuvio-app-icon-transparent.png")
+    rename { "$desktopBrand.png" }
     into(layout.buildDirectory.dir("generated/linux-jpackage-resources"))
 }
 
@@ -1640,8 +1655,8 @@ fun renameMacosDmgOutput(release: Boolean) {
 
     val distributionName = if (release) "main-release" else "main"
     val outputDir = layout.buildDirectory.dir("compose/binaries/$distributionName/dmg").get().asFile
-    val finalDmg = outputDir.resolve("Nuvio-macOS-$macosDmgArchName-$desktopReleaseVersionName.dmg")
-    val defaultDmg = outputDir.resolve("Nuvio-$desktopReleasePackageVersion.dmg")
+    val finalDmg = outputDir.resolve("$desktopBrand-macOS-$macosDmgArchName-$desktopReleaseVersionName.dmg")
+    val defaultDmg = outputDir.resolve("$desktopBrand-$desktopReleasePackageVersion.dmg")
     val sourceDmg = defaultDmg.takeIf { it.exists() }
         ?: finalDmg.takeIf { it.exists() }
         ?: error("Expected macOS DMG output in ${outputDir.absolutePath}")
@@ -1672,7 +1687,30 @@ fun publishMacosDmgArtifact(dmg: File) {
     logger.lifecycle("Published macOS DMG artifact: ${publishedDmg.absolutePath}")
 }
 
-val windowsInstallerDir = layout.projectDirectory.dir("src/desktopMain/native/windows/installer")
+/** Upstream's packaging scripts with our name, so that both apps live side by side on one computer. */
+fun packagingScripts(path: String): Directory {
+    val from = rootProject.layout.projectDirectory.dir(path)
+    if (!streammuxDesktop) return from
+    val into = layout.buildDirectory.dir("generated/streammux/packaging/" + from.asFile.name).get()
+    from.asFile.walkTopDown().filter(File::isFile).forEach { file ->
+        val copy = into.file(file.relativeTo(from.asFile).path).asFile
+        copy.parentFile.mkdirs()
+        copy.writeText(
+            file.readText()
+                .replace("contact@nuvio.tv", "38021321+joaotolovi@users.noreply.github.com")
+                .replace("x-scheme-handler/nuvio;x-scheme-handler/stremio;", "x-scheme-handler/streammux;")
+                .replace("com-nuvio-app-MainKt", "@WM_CLASS@")
+                .replace("Nuvio Media", "StreamMux")
+                .replace("Nuvio", "StreamMux")
+                .replace("nuvio", "streammux")
+                .replace("@WM_CLASS@", "com-nuvio-app-MainKt")
+                .replace("395990EE-9B8A-3548-922C-E7A23A495B8D", windowsMsiUpgradeUuid.uppercase())
+        )
+    }
+    return into
+}
+
+val windowsInstallerDir = packagingScripts("composeApp/src/desktopMain/native/windows/installer")
 val windowsUpgradeDll = layout.buildDirectory.file("native/windows/installer/upgrade.dll")
 val buildWindowsUpgradeAction = tasks.register<Exec>("buildWindowsUpgradeAction") {
     enabled = isWindowsHost
@@ -1696,8 +1734,8 @@ fun publishWindowsMsiOutput(release: Boolean) {
 
     val distributionName = if (release) "main-release" else "main"
     val outputDir = layout.buildDirectory.dir("compose/binaries/$distributionName/msi").get().asFile
-    val finalMsi = outputDir.resolve("Nuvio-Windows-$windowsPlayerBridgeArch-$desktopReleaseVersionName.msi")
-    val defaultMsi = outputDir.resolve("Nuvio-$desktopReleasePackageVersion.msi")
+    val finalMsi = outputDir.resolve("$desktopBrand-Windows-$windowsPlayerBridgeArch-$desktopReleaseVersionName.msi")
+    val defaultMsi = outputDir.resolve("$desktopBrand-$desktopReleasePackageVersion.msi")
     check(defaultMsi.isFile) { "Missing Windows MSI: $defaultMsi" }
 
     try {
@@ -1787,11 +1825,12 @@ tasks.matching { it.name == "packageMsi" || it.name == "packageReleaseMsi" }.con
 }
 
 if (isLinuxHost) {
-    val linuxDebPatchScript = rootProject.layout.projectDirectory.file("scripts/linux/patch-linux-deb.sh")
-    val linuxDebVerifyScript = rootProject.layout.projectDirectory.file("scripts/linux/verify-linux-deb.sh")
-    val linuxRpmPatchScript = rootProject.layout.projectDirectory.file("scripts/linux/patch-linux-rpm.sh")
-    val linuxRpmVerifyScript = rootProject.layout.projectDirectory.file("scripts/linux/verify-linux-rpm.sh")
-    val linuxAppImageBuildScript = rootProject.layout.projectDirectory.file("scripts/linux/build-appimage.sh")
+    val linuxScripts = packagingScripts("scripts/linux")
+    val linuxDebPatchScript = linuxScripts.file("patch-linux-deb.sh")
+    val linuxDebVerifyScript = linuxScripts.file("verify-linux-deb.sh")
+    val linuxRpmPatchScript = linuxScripts.file("patch-linux-rpm.sh")
+    val linuxRpmVerifyScript = linuxScripts.file("verify-linux-rpm.sh")
+    val linuxAppImageBuildScript = linuxScripts.file("build-appimage.sh")
 
     fun tailLines(text: String, maxLines: Int = 120): String {
         val lines = text.lines()
@@ -1860,7 +1899,7 @@ if (isLinuxHost) {
             ?: System.getenv("APPIMAGE_WEBSITE_URL")?.takeIf { it.isNotBlank() }
 
         val distributionName = if (release) "main-release" else "main"
-        val appImageName = "Nuvio-Linux-$linuxAppImageArch-$desktopReleaseVersionName.AppImage"
+        val appImageName = "$desktopBrand-Linux-$linuxAppImageArch-$desktopReleaseVersionName.AppImage"
         val outputAppImage = layout.buildDirectory
             .dir("compose/binaries/$distributionName/app")
             .get()
@@ -1969,8 +2008,8 @@ if (isMacHost) {
         dependsOn("packageReleaseDmg")
         dmgDir.set(layout.buildDirectory.dir("compose/binaries/main-release/dmg"))
         artifactDir.set(layout.buildDirectory.dir("compose/release-dmgs"))
-        finalDmgName.set("Nuvio-macOS-$macosDmgArchName-$desktopReleaseVersionName.dmg")
-        defaultDmgName.set("Nuvio-$desktopReleasePackageVersion.dmg")
+        finalDmgName.set("$desktopBrand-macOS-$macosDmgArchName-$desktopReleaseVersionName.dmg")
+        defaultDmgName.set("$desktopBrand-$desktopReleasePackageVersion.dmg")
         keychainProfile.set(macosNotaryKeychainProfile.orEmpty())
         keychainPath.set(macosNotaryKeychainPath.orEmpty())
         signingIdentity.set(macosSigningIdentity.orEmpty())
@@ -2009,3 +2048,6 @@ composeCompiler {
         reportsDestination = layout.buildDirectory.dir("compose_reports")
     }
 }
+
+extra["streammux"] = androidDistribution == "streammux"
+apply(from = rootProject.file("streammux/streammux.gradle"))
