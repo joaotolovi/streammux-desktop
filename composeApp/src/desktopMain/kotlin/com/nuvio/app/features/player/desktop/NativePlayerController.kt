@@ -62,6 +62,8 @@ internal typealias NativePlayerCreate = (
     NativePlayerEventSink,
 ) -> Long
 
+private const val MPV_LOADING_FAILED = -13
+
 internal class NativePlayerController(
     private val host: NativePlayerHost,
     private val nativeCreate: NativePlayerCreate = { hostViewPtr, source, headers, lavfOptions, playWhenReady, positionMs, fraction, controlsUrl, decoder, rtx, rtxHdr, sink ->
@@ -126,6 +128,9 @@ internal class NativePlayerController(
     private var pictureInPictureActive = false
     @Volatile
     private var currentVolumeLevel = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
+    /** Where the film last was, by link: mpv forgets it when an error unloads the file. */
+    @Volatile
+    private var lastPositionMs: Pair<String, Long> = "" to 0L
     private var pendingSubtitleDelayMs: Int? = null
     private var pendingSubtitleStyle: SubtitleStyleState? = null
     private var pendingUseLibass: Boolean = false
@@ -136,6 +141,7 @@ internal class NativePlayerController(
     private var onScrubFinished: (Long) -> Boolean = { false }
     private fun eventSinkFor(source: PendingSource): NativePlayerEventSink {
         val errorLog = MpvErrorLog()
+        var opened = true
         return object : NativePlayerEventSink {
             override fun onPlayerEvent(type: String, value: Double) {
                 val logLine = errorLog.logLine()
@@ -163,6 +169,14 @@ internal class NativePlayerController(
             override fun onPlayerLog(prefix: String, level: Int, text: String) {
                 mpvDiagnosticLogLine(prefix, level, text)?.let { line -> log.w { line } }
                 errorLog.onLog(prefix, level, text)
+                // Once a film of ours plays, its reader waits for a piece that does not come. One that
+                // never showed a picture has nothing to wait with: that is an error.
+                if ("Failed to open segment" !in text || stream.streammux.app.readerOptions(source.sourceUrl) == null) return
+                if (!opened || lastPositionMs.first == source.sourceUrl) return
+                opened = false
+                val status = mpvHttpStatusCode(errorLog.logLine())
+                stream.streammux.app.noteFilmError(source.sourceUrl, MPV_LOADING_FAILED, errorLog.logLine(), status)
+                SwingUtilities.invokeLater { if (!releaseRequested && pendingSource === source) source.onError(mpvEndFileErrorMessage(MPV_LOADING_FAILED, null)) }
             }
         }
     }
@@ -837,7 +851,9 @@ internal class NativePlayerController(
             isPlaying = !NativePlayerBridge.isPaused(current) && !isLoading && !isEnded,
             isEnded = isEnded,
             durationMs = NativePlayerBridge.durationMs(current),
-            positionMs = NativePlayerBridge.positionMs(current),
+            positionMs = NativePlayerBridge.positionMs(current).also { positionMs ->
+                if (!isLoading && positionMs > 0L) pendingSource?.let { lastPositionMs = it.sourceUrl to positionMs }
+            },
             bufferedPositionMs = NativePlayerBridge.bufferedPositionMs(current),
             isFetching = !NativePlayerBridge.isCacheFull(current),
             playbackSpeed = NativePlayerBridge.speed(current),
@@ -1138,14 +1154,15 @@ internal class NativePlayerController(
 
     override fun retry() {
         val pending = pendingSource ?: return
+        val reachedMs = lastPositionMs.takeIf { it.first == pending.sourceUrl }?.second ?: 0L
         attach(
             sourceUrl = pending.sourceUrl,
             sourceAudioUrl = pending.sourceAudioUrl,
             sourceHeaders = pending.requestedHeaders,
             lavfOptions = pending.lavfOptions,
             playWhenReady = pending.playWhenReady,
-            initialPositionMs = pending.initialPositionMs,
-            initialProgressFraction = pending.initialProgressFraction,
+            initialPositionMs = reachedMs.takeIf { it > 0L } ?: pending.initialPositionMs,
+            initialProgressFraction = pending.initialProgressFraction.takeIf { reachedMs <= 0L },
             decoderPriority = pending.decoderPriority,
             nvidiaRtxSuperResolutionEnabled = pending.nvidiaRtxSuperResolutionEnabled,
             nvidiaRtxHdrEnabled = pending.nvidiaRtxHdrEnabled,

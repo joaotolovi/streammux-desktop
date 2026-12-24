@@ -2076,6 +2076,10 @@ JNIEXPORT jlong JNICALL NP(create)(
         }
         if (!lavf.empty()) {
             mpv_set_option_string(m, "demuxer-lavf-o", lavf.c_str());
+            // These options are for FFmpeg's reader: were mpv to fall back to its own, an HLS link
+            // that fails to open would be read as a list of separate videos.
+            mpv_set_option_string(m, "demuxer", "lavf");
+            mpv_set_option_string(m, "ytdl", "no");
         }
         if (initialPositionMs > 0 || initialProgressFraction > 0) {
             std::string start = initialPositionMs > 0

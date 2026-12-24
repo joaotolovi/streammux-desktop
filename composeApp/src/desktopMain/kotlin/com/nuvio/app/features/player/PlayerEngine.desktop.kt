@@ -267,7 +267,7 @@ private fun NativePlayerSurface(
             sourceUrl = sourceUrl,
             sourceAudioUrl = sourceAudioUrl,
             sourceHeaders = playbackHeaders,
-            lavfOptions = clearKeys?.let(::clearKeyLavfOptions).orEmpty(),
+            lavfOptions = clearKeys?.let(::clearKeyLavfOptions) ?: stream.streammux.app.readerOptions(sourceUrl).orEmpty(),
             playWhenReady = playWhenReady,
             initialPositionMs = initialPositionMs,
             initialProgressFraction = initialProgressFraction,

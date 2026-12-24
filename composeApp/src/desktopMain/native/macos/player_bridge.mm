@@ -1816,6 +1816,10 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
     // ClearKey keys for FFmpeg's DASH/MP4/HLS demuxers (see clearKeyLavfOptions). Never logged.
     if (lavfOptions.length > 0) {
         setMpvOptionString(_mpv, "demuxer-lavf-o", lavfOptions.UTF8String);
+        // These options are for FFmpeg's reader: were mpv to fall back to its own, an HLS link
+        // that fails to open would be read as a list of separate videos.
+        setMpvOptionString(_mpv, "demuxer", "lavf");
+        setMpvOptionString(_mpv, "ytdl", "no");
     }
 
     int initResult = mpv_initialize(_mpv);

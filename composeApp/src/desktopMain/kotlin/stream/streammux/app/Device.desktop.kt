@@ -99,6 +99,14 @@ internal actual suspend fun receive(url: String, headers: Map<String, String>, m
     }
 }
 
+/**
+ * How mpv's own reader treats a play of ours. Left alone it skips every piece of film that does not
+ * come, and the picture runs ahead; so it asks for the same piece again, for three minutes, while
+ * [FilmKeeper] finds another source. Null for any other link.
+ */
+internal fun readerOptions(link: String): String? = if (!PlayLinks.isPlay(link)) null else
+    "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%27%404,408,429,500,502,503,504,reconnect_delay_max=3,seg_max_retry=45"
+
 /** Keeps what mpv said of an error for [FilmKeeper]; the player's screen only hears its message. */
 internal fun noteFilmError(link: String, code: Int, logLine: String?, status: Int?) {
     val network = listOf("timed out", "Connection", "Network", "resolve", "Input/output error", "tls", "TLS")

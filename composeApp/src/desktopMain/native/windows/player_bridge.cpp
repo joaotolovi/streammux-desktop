@@ -1920,6 +1920,10 @@ private:
             }
             if (!lavfOptions.empty()) {
                 setMpvOptionStringLocked("demuxer-lavf-o", lavfOptions.c_str());
+                // These options are for FFmpeg's reader: were mpv to fall back to its own, an HLS link
+                // that fails to open would be read as a list of separate videos.
+                setMpvOptionStringLocked("demuxer", "lavf");
+                setMpvOptionStringLocked("ytdl", "no");
             }
 
             int initResult = api.initialize(mpv);

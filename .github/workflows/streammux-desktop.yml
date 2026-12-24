@@ -32,6 +32,9 @@ jobs:
         run: |
           git -c "lfs.url=$LFS_URL" lfs pull --include="composeApp/src/desktopMain/native/windows/runtime/**"
           test "$(wc -c < composeApp/src/desktopMain/native/windows/runtime/libmpv-2.dll)" -gt 1000000
+      - name: Open a film in its middle
+        shell: bash
+        run: python streammux/player/check.py composeApp/src/desktopMain/native/windows/runtime/libmpv-2.dll
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 25 }
       - run: echo "" > local.properties # no keys of ours or of other services go into these builds
@@ -82,6 +85,12 @@ jobs:
         run: |
           git -c "lfs.url=$LFS_URL" lfs pull --include="composeApp/src/desktopMain/native/macos/runtime/${{ matrix.arch }}/**"
           python3 scripts/check-macos-libmpv.py "composeApp/src/desktopMain/native/macos/runtime/${{ matrix.arch }}"
+      - name: Correct the player, and open a film in its middle
+        run: |
+          runtime="composeApp/src/desktopMain/native/macos/runtime/${{ matrix.arch }}"
+          python3 streammux/player/check.py "$runtime/libmpv.2.dylib" || echo "as expected of the player as it came"
+          bash streammux/player/mac.sh "$runtime"
+          python3 streammux/player/check.py "$runtime/libmpv.2.dylib"
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 25 }
       - run: echo "" > local.properties # no keys of ours or of other services go into these builds
@@ -115,7 +124,9 @@ jobs:
           echo "$APPIMAGETOOL_SHA256  $APPIMAGETOOL" | sha256sum -c
           chmod +x "$APPIMAGETOOL"
           export APPIMAGE_WEBSITE_URL=https://streammux.stream
-          ./gradlew :composeApp:packageReleaseDeb :composeApp:packageReleaseRpm :composeApp:packageReleaseAppImage $BUILD
+          # The AppImage step and the packages use the same folder, so each one has its turn.
+          ./gradlew :composeApp:packageReleaseDeb :composeApp:packageReleaseRpm $BUILD
+          ./gradlew :composeApp:packageReleaseAppImage $BUILD
           mkdir out
           version=$(cat streammux/desktop-version.txt)
           cp composeApp/build/compose/release-appimages/*.AppImage out/

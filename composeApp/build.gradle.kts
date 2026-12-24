@@ -1698,6 +1698,9 @@ fun packagingScripts(path: String): Directory {
         copy.writeText(
             file.readText()
                 .replace("contact@nuvio.tv", "38021321+joaotolovi@users.noreply.github.com")
+                // Systems with an older mpv have an FFmpeg that cannot go on with a film from its middle.
+                .replace("""printf 'Depends: %s\n' "${'$'}depends"""", """printf 'Depends: %s\n' "${'$'}{depends/libmpv2/libmpv2 (>= 0.41)}"""")
+                .replace("""printf 'Requires: %s\n' "${'$'}dependency"""", """printf 'Requires: %s\n' "${'$'}{dependency/mpv-libs/mpv-libs >= 0.41}"""")
                 .replace("x-scheme-handler/nuvio;x-scheme-handler/stremio;", "x-scheme-handler/streammux;")
                 .replace("com-nuvio-app-MainKt", "@WM_CLASS@")
                 .replace("Nuvio Media", "StreamMux")
