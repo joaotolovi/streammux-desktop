@@ -34,6 +34,8 @@ jobs:
           test "$(wc -c < composeApp/src/desktopMain/native/windows/runtime/libmpv-2.dll)" -gt 1000000
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 25 }
+      - run: echo "" > local.properties # no keys of ours or of other services go into these builds
+        shell: bash
       - uses: gradle/actions/setup-gradle@v6
       - name: Fetch the WebView2 SDK
         shell: pwsh
@@ -82,6 +84,8 @@ jobs:
           python3 scripts/check-macos-libmpv.py "composeApp/src/desktopMain/native/macos/runtime/${{ matrix.arch }}"
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 25 }
+      - run: echo "" > local.properties # no keys of ours or of other services go into these builds
+        shell: bash
       - uses: gradle/actions/setup-gradle@v6
       - name: Build
         run: ./gradlew :composeApp:packageReleaseDmg -Pnuvio.macos.arch=${{ matrix.arch }} $BUILD
@@ -100,6 +104,8 @@ jobs:
       - run: bash ./scripts/linux/install-desktop-build-dependencies.sh fakeroot rpm
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 25 }
+      - run: echo "" > local.properties # no keys of ours or of other services go into these builds
+        shell: bash
       - uses: gradle/actions/setup-gradle@v6
       - name: Build
         run: |
