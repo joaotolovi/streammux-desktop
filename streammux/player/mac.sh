@@ -21,9 +21,10 @@ printf 'Name: libxml-2.0\nDescription: x\nVersion: 2.9.0\nCflags: -I%s/usr/inclu
 export PKG_CONFIG_LIBDIR="$work/pc"
 [ "$(uname -m)" = arm64 ] && export MACOSX_DEPLOYMENT_TARGET=12.0 || export MACOSX_DEPLOYMENT_TARGET=10.15
 
+# The decoders stay on: this library has code of its own for H.264 that is left out without them.
 ./configure --enable-shared --disable-static --disable-programs --disable-doc --disable-x86asm \
   --enable-gpl --enable-version3 --enable-gnutls --enable-libxml2 --disable-securetransport \
-  --disable-encoders --disable-decoders --disable-filters --disable-hwaccels --disable-devices \
+  --disable-encoders --disable-filters --disable-hwaccels --disable-devices \
   --disable-xlib --disable-libxcb --disable-sdl2 --install-name-dir=@rpath > configure.log || { tail -20 ffbuild/config.log; exit 1; }
 make -j"$(sysctl -n hw.ncpu)" "libavformat/$library" > make.log 2>&1 || { grep -m9 -i error make.log; exit 1; }
 
