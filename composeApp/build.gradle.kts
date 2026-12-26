@@ -14,6 +14,7 @@ import org.gradle.jvm.tasks.Jar
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.gradle.process.ExecOperations
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -2010,6 +2011,10 @@ if (isLinuxHost) {
     tasks.withType<AbstractJPackageTask>()
         .matching { it.name == "packageAppImage" || it.name == "packageReleaseAppImage" }
         .configureEach {
+            // Without it jpackage picks the Java modules itself: a compiler and more, but no language names.
+            if (streammuxDesktop) runtimeImage.set(
+                tasks.named<AbstractJLinkTask>("createRuntimeImage").flatMap { it.destinationDir },
+            )
             notCompatibleWithConfigurationCache("Linux AppImage artifact publication uses script file operations.")
             doLast {
                 val packageTask = this as AbstractJPackageTask
