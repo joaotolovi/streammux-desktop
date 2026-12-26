@@ -508,6 +508,11 @@ val nuvioEngineAppleFramework = rootProject.file("../nuvio-engine/platform/apple
 val nuvioUsenetAppleFramework = rootProject.file("../nuvio-usenet-engine/build/ios/NuvioUsenet.xcframework")
 val fullCommonSourceDir = project.file("src/fullCommonMain/kotlin")
 val fullPluginSourceDir = fullCommonSourceDir.resolve("com/nuvio/app/features/plugins")
+val streammuxNoPlugins = tasks.register<Sync>("streammuxNoPlugins") {
+    from("src/androidPlaystore/kotlin/com/nuvio/app/features/plugins") { include("PluginRepository.android.kt") }
+    from("src/androidPlaystore/kotlin/com/nuvio/app/features/settings") { include("PluginsSettingsPage.kt") }
+    into(layout.buildDirectory.dir("streammux/noPlugins"))
+}
 val fullTrailerSourceDir = fullCommonSourceDir.resolve("com/nuvio/app/features/trailer")
 val generatedRuntimeConfigDir = layout.buildDirectory.dir("generated/runtime-config/kotlin")
 val desktopSentryResourceDir = rootProject.layout.projectDirectory.dir("desktopSentry/build/generated/sentry")
@@ -986,6 +991,7 @@ val usenetEngineSha256 = mapOf(
 val isX64Host = System.getProperty("os.arch").lowercase() in setOf("amd64", "x86_64", "x64")
 // The engine exists for Windows and Linux on x64 and for both macOS architectures; other builds go without it.
 val usenetEngineTarget: String? = when {
+    streammuxDesktop -> null // StreamMux plays over plain addresses: no torrents, Usenet or plugins on the computer.
     isWindowsHost && isX64Host -> "windows-x64"
     isLinuxHost && isX64Host -> "linux-x64"
     isMacHost -> if (macosPlayerBridgeArch == "arm64") "macos-arm64" else "macos-x64"
@@ -1050,9 +1056,9 @@ val prepareMacosPlayerAppResources = tasks.register<Sync>("prepareMacosPlayerApp
     from(macosPlayerRuntimeOutput) {
         include("*.dylib")
     }
-    from(layout.projectDirectory.file("src/desktopMain/native/macos/engine/libnuvio_engine.dylib"))
+    if (!streammuxDesktop) from(layout.projectDirectory.file("src/desktopMain/native/macos/engine/libnuvio_engine.dylib"))
     // Packaging signs executable resources with the app, as notarization requires.
-    from(downloadUsenetEngine) {
+    if (usenetEngineTarget != null) from(downloadUsenetEngine) {
         filePermissions { unix("rwxr-xr-x") }
     }
     into(macosPlayerAppResourcesRoot.map { it.dir("macos/native/macos") })
@@ -1067,7 +1073,7 @@ tasks.withType<Jar>().configureEach {
         from(windowsPlayerRuntimeOutput) {
             into("native/windows")
         }
-        from(layout.projectDirectory.file("src/desktopMain/native/windows/engine/nuvio_engine.dll")) {
+        if (!streammuxDesktop) from(layout.projectDirectory.file("src/desktopMain/native/windows/engine/nuvio_engine.dll")) {
             into("native/windows")
         }
         if (usenetEngineTarget != null) {
@@ -1081,7 +1087,7 @@ tasks.withType<Jar>().configureEach {
         from(linuxPlayerBridgeOutput) {
             into("native/linux")
         }
-        from(layout.projectDirectory.file("src/desktopMain/native/linux/engine/libnuvio_engine.so")) {
+        if (!streammuxDesktop) from(layout.projectDirectory.file("src/desktopMain/native/linux/engine/libnuvio_engine.so")) {
             into("native/linux")
         }
         if (usenetEngineTarget != null) {
@@ -1090,7 +1096,7 @@ tasks.withType<Jar>().configureEach {
             }
         }
     }
-    if (name == "desktopJar") {
+    if (name == "desktopJar" && usenetEngineTarget != null) {
         from(usenetEngineLicenses) {
             into("licenses/usenet-engine")
         }
@@ -1363,6 +1369,7 @@ kotlin {
         }
         androidMain {
             kotlin.srcDir("src/jvmSharedMain/kotlin")
+            kotlin.srcDir("src/streammuxJvm/kotlin")
             kotlin.srcDir(if (androidDistribution == "streammux") streammuxAndroidSources else project.file(androidDistributionSourceDir))
             if (androidDistribution == "full") {
                 kotlin.srcDir(fullCommonSourceDir)
@@ -1410,7 +1417,14 @@ kotlin {
         }
         val desktopMain by getting {
             kotlin.srcDir("src/jvmSharedMain/kotlin")
-            kotlin.srcDir(fullPluginSourceDir)
+            kotlin.srcDir("src/streammuxJvm/kotlin")
+            if (streammuxDesktop) {
+                // The answers of the editions without plugins.
+                kotlin.exclude("com/nuvio/app/features/plugins/**", "com/nuvio/app/features/settings/PluginsSettingsPage.desktop.kt")
+                kotlin.srcDir(streammuxNoPlugins)
+            } else {
+                kotlin.srcDir(fullPluginSourceDir)
+            }
             kotlin.srcDir(fullTrailerSourceDir)
             kotlin.srcDir(
                 if (isWindowsHost) {
@@ -1429,8 +1443,10 @@ kotlin {
                 implementation(libs.ktor.client.cio)
                 implementation("com.google.re2j:re2j:1.8")
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
-                implementation(libs.quickjs.kt)
-                implementation(libs.ksoup)
+                if (!streammuxDesktop) {
+                    implementation(libs.quickjs.kt)
+                    implementation(libs.ksoup)
+                }
                 implementation(libs.sentry.jvm)
                 implementation(libs.jna)
                 implementation(libs.dbus.java.core)
@@ -1442,6 +1458,7 @@ kotlin {
                 )
             }
         }
+        if (streammuxDesktop) named("desktopTest") { kotlin.exclude("com/nuvio/app/features/plugins/**") }
         val androidHostTest by getting {
             dependencies {
                 implementation("org.robolectric:robolectric:4.16")
@@ -1570,6 +1587,7 @@ compose.desktop {
                 "jdk.security.auth",
                 "jdk.unsupported",
             )
+            if (streammuxDesktop) modules("jdk.localedata") // what languages are called in the user's own
             macOS {
                 bundleID = if (streammuxDesktop) "stream.streammux.desktop" else "com.nuvio.media.desktop"
                 iconFile.set(project.file(if (streammuxDesktop) "../streammux/desktop/icons/nuvio-app-icon-transparent.icns" else "src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))

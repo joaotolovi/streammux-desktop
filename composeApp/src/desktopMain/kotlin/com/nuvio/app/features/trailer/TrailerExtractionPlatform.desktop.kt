@@ -78,6 +78,8 @@ internal object TrailerExtractionPlatform {
         .dns(playerAlignedDns)
         .build()
 
+    private val playsSoundApart = !System.getProperty("os.name").orEmpty().startsWith("Linux", ignoreCase = true)
+
     fun supportsSeparateVideo(candidate: StreamCandidate): Boolean =
         com.nuvio.app.isWindows || candidate.ext == "mp4"
 
@@ -136,6 +138,10 @@ internal object TrailerExtractionPlatform {
         bestVideo: StreamCandidate?,
         bestAudio: StreamCandidate?,
     ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
+        // The Linux surface has no way to play the sound from another address.
+        if (!playsSoundApart && (bestVideo != null || bestAudio != null)) {
+            return@withContext buildPlaybackSource(bestManifest, bestProgressive, null, null)
+        }
         val bestCombinedIsManifest = bestManifest != null &&
             (bestProgressive == null || bestManifest.height > bestProgressive.height)
         val preferManifestPlayback = bestManifest != null &&

@@ -107,6 +107,11 @@ import nuvio.composeapp.generated.resources.source_imdb
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import stream.streammux.app.StreamMuxConfig
+import stream.streammux.app.title.FootBlurs
+import stream.streammux.app.title.PicturePromised
+import stream.streammux.app.title.TitleName
+import stream.streammux.app.title.footBlur
 
 @Composable
 fun DesktopDetailBackdrop(
@@ -214,6 +219,16 @@ fun DesktopDetailBackdrop(
             )
         } else {
             DesktopStripePlaceholder(modifier = backdropModifier)
+        }
+        if (imageUrl != null && !cinematic) FootBlurs.forEach { (most, top) ->
+            AsyncImage(
+                model = originalTmdbImageUrl(imageUrl),
+                contentDescription = null,
+                modifier = artworkModifier.graphicsLayer { alpha = 1f - trailerAlpha }.footBlur(most, top),
+                alignment = BiasAlignment(0f, DesktopBackdropVerticalBias),
+                contentScale = if (useWideArtworkFrame && !cropSideBackdrop) ContentScale.Fit else ContentScale.Crop,
+                desktopImageScaling = NuvioDesktopImageScaling.Disabled,
+            )
         }
 
         if (heroTrailerSourceUrl != null) {
@@ -332,6 +347,18 @@ fun DesktopDetailHero(
                     contentScale = ContentScale.Fit,
                     onError = { logoLoadError = true },
                 )
+            } else if (StreamMuxConfig.ENABLED) {
+                val large = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = NuvioTokens.Type.displayMd, lineHeight = NuvioTokens.LineHeight.displayMd,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = NuvioTokens.LetterSpacing.none,
+                )
+                TitleName(
+                    title = meta.name,
+                    styles = listOf(1f, .82f, .68f).map { large.copy(fontSize = large.fontSize * it, lineHeight = large.lineHeight * it) },
+                    small = MaterialTheme.typography.titleLarge,
+                    color = colorScheme.onBackground,
+                    restColor = colorScheme.onSurfaceVariant,
+                )
             } else {
                 Text(
                     text = meta.name,
@@ -433,6 +460,7 @@ fun DesktopDetailHero(
                 onPlayClick = onPlayClick,
                 onPlayLongClick = onPlayLongClick,
             )
+            if (isPrimaryPlayEnabled) PicturePromised(meta.language, meta.country, Modifier.padding(top = space.s12))
         }
 
         if (heroTrailerSourceUrl != null) {

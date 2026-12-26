@@ -86,18 +86,18 @@ struct Player {
     // driver-dependent: on NVIDIA the dmabuf renderer leaves the pixmap empty and
     // the fallback renderer fills the page background opaque, so the overlay
     // either vanishes or blacks out the video underneath.
-    cairo_surface_t *snapSurf = nullptr;      // buffer mpv's overlay points at
-    cairo_surface_t *snapSurfPrev = nullptr;  // kept one push longer: mpv may
-                                              // still sample it mid-frame
+    cairo_surface_t *snapSurf = nullptr;      // the last snapshot handed to mpv
+    // Snapshots no longer needed here, each with the last command issued when it
+    // was let go: it is freed once mpv has answered that one.
+    std::vector<std::pair<uint64_t, cairo_surface_t *>> snapRetired;
     // overlay-add is issued async: a synchronous mpv_command blocks the GTK thread
     // ~3.5ms per frame waiting on the busy playback core. mpv copies the pixels
     // when the command EXECUTES, so a surface must not be freed while an add that
-    // points at it is still queued. Adds carry a sequence number, the event loop
-    // records completions, and overlayBarrier() (a synchronous no-op; mpv runs
-    // commands in order) drains the queue before any surface is freed.
+    // points at it is still queued. Adds and removes carry a sequence number and the
+    // event loop records completions. A synchronous command cannot stand in for the
+    // wait: mpv lets it run ahead of the queued ones.
     std::atomic<uint64_t> overlaySeqIssued{0};
     std::atomic<uint64_t> overlaySeqDone{0};
-    int64_t overlayAsyncAt = 0;
     bool snapInFlight = false;
     int snapWaitTicks = 0;  // watchdog: ticks spent waiting on the in-flight snapshot
     // Snapshot requests are generation-stamped: a watchdog reset (or teardown)
@@ -634,8 +634,6 @@ void onOverlayDestroyed(GtkWidget *, gpointer data) {
     player->overlayXid = 0;
 }
 
-// Free the snapshot buffers (safe to call with none allocated). Only after
-// overlay-remove or teardown — mpv's overlay points into snapSurf's data.
 bool overlayBusy(Player *player) {
     return player->overlaySeqIssued.load() > player->overlaySeqDone.load();
 }
@@ -645,20 +643,36 @@ void markOverlayDone(Player *player, uint64_t seq) {
     while (cur < seq && !player->overlaySeqDone.compare_exchange_weak(cur, seq)) {}
 }
 
-// Block until every queued overlay-add has executed (and copied its pixels).
-void overlayBarrier(Player *player) {
-    if (!player->mpv || !overlayBusy(player)) return;
-    uint64_t issued = player->overlaySeqIssued.load();
-    const char *noop[] = {"ignore", nullptr};
-    mpv_command(player->mpv, noop);
-    markOverlayDone(player, issued);
+void freeRetiredSnapshots(Player *player, bool all) {
+    const uint64_t done = player->overlaySeqDone.load();
+    auto &retired = player->snapRetired;
+    retired.erase(std::remove_if(retired.begin(), retired.end(), [&](const auto &entry) {
+        if (!all && entry.first > done) return false;
+        cairo_surface_destroy(entry.second);
+        return true;
+    }), retired.end());
 }
 
 void releaseSnapshots(Player *player) {
-    overlayBarrier(player);
-    if (player->snapSurf) cairo_surface_destroy(player->snapSurf);
-    if (player->snapSurfPrev) cairo_surface_destroy(player->snapSurfPrev);
-    player->snapSurf = player->snapSurfPrev = nullptr;
+    if (player->snapSurf) player->snapRetired.emplace_back(player->overlaySeqIssued.load(), player->snapSurf);
+    player->snapSurf = nullptr;
+    freeRetiredSnapshots(player, false);
+}
+
+// Queues an overlay command behind the ones already issued.
+bool queueOverlayCommand(Player *player, const char **cmd) {
+    const uint64_t seq = player->overlaySeqIssued.fetch_add(1) + 1;
+    if (mpv_command_async(player->mpv, (kOverlayReplyTag << 32) | (seq & 0xffffffffu), cmd) >= 0) return true;
+    markOverlayDone(player, seq);
+    return false;
+}
+
+void removeOverlay(Player *player) {
+    if (!player->overlayPushed) return;
+    const char *rm[] = {"overlay-remove", "0", nullptr};
+    queueOverlayCommand(player, rm);
+    player->overlayPushed = false;
+    releaseSnapshots(player);
 }
 
 const mpv_node *mpvField(const mpv_node &node, const char *key, mpv_format format) {
@@ -783,13 +797,10 @@ void presentOverlaySurface(Player *player, cairo_surface_t *surf) {
     player->snapStill = 0;
     player->snapSkip = 0;
     if (overlayBusy(player)) {
-        if (g_get_monotonic_time() - player->overlayAsyncAt < 500000) {
-            // The previous add is still queued in mpv: drop this frame. The next
-            // capture differs from snapSurf, so it is pushed a tick later.
-            cairo_surface_destroy(surf);
-            return;
-        }
-        overlayBarrier(player);  // reply overdue: drain the queue synchronously
+        // The previous command is still queued in mpv: drop this frame. The next
+        // capture differs from snapSurf, so it is pushed a tick later.
+        cairo_surface_destroy(surf);
+        return;
     }
     char addr[32], sw[16], sh[16], sstride[16], dw[16], dh[16];
     snprintf(addr, sizeof addr, "&%zu",
@@ -802,18 +813,12 @@ void presentOverlaySurface(Player *player, cairo_surface_t *surf) {
     const char *cmd[] = {"overlay-add", "0", "0", "0", addr, "0",
                          "bgra", sw, sh, sstride, player->canScaleOverlay ? dw : nullptr,
                          player->canScaleOverlay ? dh : nullptr, nullptr};
-    // No add is queued (checked above), so every earlier add has copied its
-    // pixels and snapSurfPrev can be freed below.
-    uint64_t seq = player->overlaySeqIssued.fetch_add(1) + 1;
-    player->overlayAsyncAt = g_get_monotonic_time();
-    if (mpv_command_async(player->mpv, (kOverlayReplyTag << 32) | (seq & 0xffffffffu), cmd) < 0) {
-        markOverlayDone(player, seq);
+    if (!queueOverlayCommand(player, cmd)) {
         cairo_surface_destroy(surf);
         return;
     }
     player->overlayPushed = true;
-    if (player->snapSurfPrev) cairo_surface_destroy(player->snapSurfPrev);
-    player->snapSurfPrev = player->snapSurf;
+    releaseSnapshots(player);
     player->snapSurf = surf;
 }
 
@@ -898,20 +903,14 @@ void compositeOverlay(Player *player) {
             // it 1:1 over a differently-sized window garbles the controls. The
             // first snapshot at the settled size repushes it a tick later.
             if (player->overlayPushed) {
-                const char *rm[] = {"overlay-remove", "0", nullptr};
-                mpv_command(player->mpv, rm);
-                player->overlayPushed = false;
-                releaseSnapshots(player);
+                removeOverlay(player);
             }
             wakeSnapshots(player);
         }
     }
     if (!active) {
         if (player->overlayPushed) {
-            const char *rm[] = {"overlay-remove", "0", nullptr};
-            mpv_command(player->mpv, rm);
-            player->overlayPushed = false;
-            releaseSnapshots(player);
+            removeOverlay(player);
         }
         return;
     }
@@ -951,10 +950,7 @@ void compositeOverlay(Player *player) {
         // or dying): take the frozen overlay down so the stall reads as "controls
         // faded out" instead of a hung UI painted over the video.
         if (++player->snapResets >= 2 && player->overlayPushed) {
-            const char *rm[] = {"overlay-remove", "0", nullptr};
-            mpv_command(player->mpv, rm);
-            player->overlayPushed = false;
-            releaseSnapshots(player);
+            removeOverlay(player);
         }
     }
     // The redirected (invisible) overlay window is never presented, so on some
@@ -2207,6 +2203,7 @@ JNIEXPORT void JNICALL NP(dispose)(JNIEnv *env, jobject, jlong handle) {
     if (player->eventThread.joinable()) player->eventThread.join();
     if (player->eventSink) env->DeleteGlobalRef(player->eventSink);
     if (player->mpv) mpv_terminate_destroy(player->mpv);
+    freeRetiredSnapshots(player, true);
     restoreAppXErrorHandler();
     delete player;
 }

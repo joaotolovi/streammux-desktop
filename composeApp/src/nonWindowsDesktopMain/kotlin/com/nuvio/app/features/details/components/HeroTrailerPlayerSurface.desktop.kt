@@ -1,6 +1,6 @@
 package com.nuvio.app.features.details.components
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +24,8 @@ import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import stream.streammux.app.StreamMuxConfig
+import stream.streammux.app.title.coverScale
 
 private const val TrailerFillFrameScale = 1.35f
 
@@ -170,18 +172,21 @@ private fun DesktopTrailerPlayerSession(
             }
     }
 
-    Box(modifier = modifier.clipToBounds()) {
+    BoxWithConstraints(modifier = modifier.clipToBounds()) {
+        val scale = when {
+            StreamMuxConfig.ENABLED -> coverScale(maxWidth.value, maxHeight.value, player.aspectRatio)
+            fillFrame -> TrailerFillFrameScale
+            else -> 1f
+        }
         VideoPlayerSurface(
             playerState = player,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    if (fillFrame) {
-                        scaleX = TrailerFillFrameScale
-                        scaleY = TrailerFillFrameScale
-                    }
+                    scaleX = scale
+                    scaleY = scale
                 },
-            contentScale = if (fillFrame) ContentScale.Crop else ContentScale.Fit,
+            contentScale = if (fillFrame && !StreamMuxConfig.ENABLED) ContentScale.Crop else ContentScale.Fit,
         )
     }
 }

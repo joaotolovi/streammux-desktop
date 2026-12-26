@@ -1,5 +1,8 @@
 package com.nuvio.app.features.trailer.desktop
 
+import kotlin.math.log2
+import stream.streammux.app.StreamMuxConfig
+import stream.streammux.app.title.coverScale
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.ImageBitmap
@@ -133,7 +136,7 @@ internal class NativeMpvSurfacePlayer(
         option("volume", "100")
         option("mute", if (muted) "yes" else "no")
         option("pause", if (paused) "yes" else "no")
-        option("panscan", if (fillFrame) "1.0" else "0.0")
+        option("panscan", if (fillFrame && !StreamMuxConfig.ENABLED) "1.0" else "0.0")
         option("cache", "yes")
         option("demuxer-max-bytes", "64MiB")
         option("demuxer-readahead-secs", "2")
@@ -202,6 +205,7 @@ internal class NativeMpvSurfacePlayer(
                 buffers = arrayOf(allocateBuffer(width, height), allocateBuffer(width, height))
                 backIndex = 0
                 forceRender = ready
+                cover(api, mpv, width, height)
             }
 
             val frameAvailable = (api.mpv_render_context_update(renderContext) and LibMpv.RENDER_UPDATE_FRAME) != 0L
@@ -213,6 +217,7 @@ internal class NativeMpvSurfacePlayer(
                     frameCounter.intValue++
                     if (!ready) {
                         ready = true
+                        cover(api, mpv, target.width, target.height)
                         report("mpv surface ready with first frame ${target.width}x${target.height}", onReady)
                     }
                 }
@@ -240,6 +245,15 @@ internal class NativeMpvSurfacePlayer(
         val address = bitmap.peekPixels()?.addr ?: 0L
         check(address != 0L) { "trailer frame has no pixel storage" }
         return FrameBuffer(bitmap, Pointer(address), width, height)
+    }
+
+    /** The film covers the page, without the black bars of its trailer. Until the picture's shape is known it is taken for 16:9. */
+    private fun cover(api: LibMpv, mpv: Pointer, width: Int, height: Int) {
+        if (!StreamMuxConfig.ENABLED) return
+        val shape = api.mpv_get_property_string(mpv, "video-params/aspect")?.let { value ->
+            try { value.getString(0L).toFloatOrNull() } finally { api.mpv_free(value) }
+        } ?: (16f / 9f)
+        api.mpv_set_property_string(mpv, "video-zoom", log2(coverScale(width.toFloat(), height.toFloat(), shape)).toString())
     }
 
     private fun readFlag(api: LibMpv, mpv: Pointer, name: String): Boolean {
